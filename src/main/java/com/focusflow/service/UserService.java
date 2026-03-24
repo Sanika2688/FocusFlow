@@ -1,11 +1,13 @@
 package com.focusflow.service;
 
-import com.focusflow.model.Dto.*;
+import com.focusflow.model.Dto;
 import com.focusflow.model.User;
 import com.focusflow.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.util.Optional;
 
 @Service
 public class UserService {
@@ -14,51 +16,33 @@ public class UserService {
     private UserRepository userRepository;
 
     @Autowired
-    private BCryptPasswordEncoder passwordEncoder;
+    private PasswordEncoder passwordEncoder;
 
-    /**
-     * Register a new user.
-     * Hashes the plain-text password before saving to the database.
-     */
-    public AuthResponse register(RegisterRequest req) {
-        // Check duplicate username
-        if (userRepository.existsByUsername(req.getUsername())) {
-            return new AuthResponse(null, null, null, "Username already taken", false);
+    public String register(Dto.RegisterRequest request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            return "Email already in use";
         }
-        // Check duplicate email
-        if (userRepository.existsByEmail(req.getEmail())) {
-            return new AuthResponse(null, null, null, "Email already registered", false);
+        if (userRepository.existsById(request.getUsername())) {
+            return "Username already taken";
         }
-
-        // Hash password and save
-        User user = new User();
-        user.setUsername(req.getUsername());
-        user.setEmail(req.getEmail());
-        user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
-
-        User saved = userRepository.save(user);
-
-        return new AuthResponse(saved.getId(), saved.getUsername(), saved.getEmail(),
-                                "Registration successful", true);
+        User user = new User(
+            request.getUsername(),
+            request.getEmail(),
+            passwordEncoder.encode(request.getPassword())
+        );
+        userRepository.save(user);
+        return "Registration successful";
     }
 
-    /**
-     * Login: check username + password.
-     * BCrypt matches hash — plain password is never stored.
-     */
-    public AuthResponse login(LoginRequest req) {
-        User user = userRepository.findByUsername(req.getUsername())
-                .orElse(null);
-
-        if (user == null) {
-            return new AuthResponse(null, null, null, "User not found", false);
+    public String login(Dto.LoginRequest request) {
+        Optional<User> userOpt = userRepository.findByEmail(request.getEmail());
+        if (userOpt.isEmpty()) {
+            return "User not found";
         }
-
-        if (!passwordEncoder.matches(req.getPassword(), user.getPasswordHash())) {
-            return new AuthResponse(null, null, null, "Incorrect password", false);
+        User user = userOpt.get();
+        if (!passwordEncoder.matches(request.getPasswordHash(), user.getPasswordHash())) {
+            return "Invalid password";
         }
-
-        return new AuthResponse(user.getId(), user.getUsername(), user.getEmail(),
-                                "Login successful", true);
+        return "Login successful:" + user.getUsername();
     }
 }
